@@ -1,5 +1,7 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { batchKey } from '../batches-index';
 import { AuthService } from '../auth.service';
 import { Crop } from '../crop';
 import { CropEditor } from '../crop-editor';
@@ -22,17 +24,24 @@ type TextField = 'title' | 'yield' | 'prepTime' | 'cookTime' | 'totalTime' | 'ov
       </p>
     }
 
-    @if (!scans.items().length) {
+    @if (batch()) {
+      <p class="batch">
+        Cards from <b>{{ batch() }}</b> ({{ shown().length }})
+        <a class="link" routerLink="/review">Show all cards</a>
+      </p>
+    }
+
+    @if (!shown().length) {
       <p class="muted">
         @if (scans.loaded()) {
-          Nothing to review. <a routerLink="/capture">Capture some cards.</a>
+          Nothing to review{{ batch() ? ' in this batch' : '' }}. <a routerLink="/capture">Capture some cards.</a>
         } @else {
           Loading…
         }
       </p>
     } @else {
       <ul class="queue" aria-label="Cards">
-        @for (item of scans.items(); track item.id) {
+        @for (item of shown(); track item.id) {
           <li>
             <button type="button" [class.selected]="item.id === selected()?.id" (click)="selectedId.set(item.id); cropping.set(null)">
               <img [src]="scans.previewUrl(item.photos[0], item.crops?.[0])" alt="" />
@@ -43,7 +52,7 @@ type TextField = 'title' | 'yield' | 'prepTime' | 'cookTime' | 'totalTime' | 'ov
         }
       </ul>
       @if (savedCount()) {
-        <button type="button" class="link" (click)="scans.clearSaved()">Clear {{ savedCount() }} saved from this list</button>
+        <button type="button" class="link" (click)="clearSaved()">Clear {{ savedCount() }} saved from this list</button>
       }
     }
 
@@ -165,6 +174,8 @@ type TextField = 'title' | 'yield' | 'prepTime' | 'cookTime' | 'totalTime' | 'ov
     }
   `,
   styles: `
+    .batch { margin: 0 0 0.5rem; }
+    .batch .link { margin-left: 0.5rem; }
     .queue { list-style: none; padding: 0; display: flex; gap: 0.5rem; overflow-x: auto; }
     .queue button { display: grid; gap: 0.2rem; width: 7.5rem; padding: 0.3rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
     .queue button.selected { border-color: var(--accent); outline: 1px solid var(--accent); }
@@ -216,11 +227,20 @@ export class ReviewPage {
     saved: 'Saved',
   };
 
-  protected readonly selected = computed(() => {
+  /** The batch to show, from Batches' "Review"; empty shows every card. */
+  private readonly query = toSignal(inject(ActivatedRoute).queryParamMap);
+  protected readonly batch = computed(() => this.query()?.get('batch') ?? '');
+  protected readonly shown = computed(() => {
+    const key = batchKey(this.batch());
     const items = this.scans.items();
+    return key ? items.filter((i) => batchKey(i.source) === key) : items;
+  });
+
+  protected readonly selected = computed(() => {
+    const items = this.shown();
     return items.find((i) => i.id === this.selectedId()) ?? items.find((i) => i.status === 'ready') ?? items[0] ?? null;
   });
-  protected readonly savedCount = computed(() => this.scans.items().filter((i) => i.status === 'saved').length);
+  protected readonly savedCount = computed(() => this.shown().filter((i) => i.status === 'saved').length);
   /** The user's types, plus any type a card already has that is no longer in the list. */
   protected readonly typeChoices = computed(() => {
     const list = this.settings().recipeTypes;
@@ -285,8 +305,15 @@ export class ReviewPage {
     this.scans.remove(item.id);
   }
 
+  /** Takes the saved cards shown here off the list (they are already in Drive). */
+  protected clearSaved(): void {
+    this.shown()
+      .filter((i) => i.status === 'saved')
+      .forEach((i) => this.scans.remove(i.id));
+  }
+
   private selectNextReady(afterId: string): void {
-    const items = this.scans.items();
+    const items = this.shown();
     const start = items.findIndex((i) => i.id === afterId);
     const next = [...items.slice(start + 1), ...items.slice(0, start)].find((i) => i.status === 'ready');
     if (next) this.selectedId.set(next.id);

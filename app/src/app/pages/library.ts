@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth.service';
 import { SortOrder, countBy, filterEntries } from '../library-index';
 import { LibraryService } from '../library.service';
@@ -50,6 +51,13 @@ import { SettingsService } from '../settings.service';
             <option value="title">A to Z</option>
           </select>
         </div>
+
+        @if (batch()) {
+          <p class="batch">
+            From <b>{{ batch() }}</b>
+            <button type="button" class="link" (click)="batch.set('')">Show all batches</button>
+          </p>
+        }
 
         <div class="chips" role="group" aria-label="Recipe type">
           <button type="button" class="chip" [class.on]="!type()" [attr.aria-pressed]="!type()" (click)="type.set('')">
@@ -110,6 +118,7 @@ import { SettingsService } from '../settings.service';
     .filters { display: grid; grid-template-columns: 1fr auto auto; gap: 0.5rem; margin-bottom: 0.75rem; }
     .filters input, .filters select { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--bg); color: var(--fg); min-width: 0; }
     @media (max-width: 30rem) { .filters { grid-template-columns: 1fr 1fr; } .filters input { grid-column: 1 / -1; } }
+    .batch { margin: 0 0 0.6rem; }
     .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .chip { border-radius: 999px; padding: 0.25rem 0.7rem; font-size: 0.9rem; }
     .chip.on { background: var(--brand); border-color: var(--brand); color: var(--bg); }
@@ -136,17 +145,21 @@ export class LibraryPage {
   protected readonly type = signal('');
   protected readonly label = signal('');
   protected readonly sort = signal<SortOrder>('newest');
+  /** The batch (Source) to show, from Batches' "See recipes". */
+  protected readonly batch = signal('');
+  private readonly query = toSignal(inject(ActivatedRoute).queryParamMap);
 
   protected readonly ready = computed(() => !!this.auth.user() && !!this.settings().libraryFolderId);
   protected readonly folderUrl = computed(() => `https://drive.google.com/drive/folders/${this.settings().libraryFolderId}`);
   protected readonly types = computed(() => countBy(this.library.entries(), (e) => e.types));
   protected readonly labels = computed(() => countBy(this.library.entries(), (e) => e.labels));
   protected readonly shown = computed(() =>
-    filterEntries(this.library.entries(), this.search(), this.type(), this.label(), this.sort()),
+    filterEntries(this.library.entries(), this.search(), this.type(), this.label(), this.sort(), this.batch()),
   );
-  protected readonly filtered = computed(() => !!(this.search() || this.type() || this.label()));
+  protected readonly filtered = computed(() => !!(this.search() || this.type() || this.label() || this.batch()));
 
   constructor() {
+    effect(() => this.batch.set(this.query()?.get('batch') ?? ''));
     // Show the copy kept on this device at once; read Drive too when that needs no sign-in popup.
     effect(async () => {
       if (!this.ready()) return;
@@ -164,5 +177,6 @@ export class LibraryPage {
     this.search.set('');
     this.type.set('');
     this.label.set('');
+    this.batch.set('');
   }
 }
