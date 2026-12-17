@@ -6,7 +6,7 @@ const esc = (s: string | undefined) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
   );
 
-/** De-duplicated labels for a recipe: the chosen labels plus the batch name. */
+/** De-duplicated labels for a recipe: the chosen labels plus the source name. */
 export function allLabels(labels: string[], source: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];

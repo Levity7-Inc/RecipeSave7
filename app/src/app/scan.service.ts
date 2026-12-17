@@ -17,7 +17,7 @@ export interface ScanItem {
   /** Per photo: the part to keep (Gemini's guess, adjustable on Review); null keeps it whole. */
   crops?: (Crop | null)[];
   status: ScanStatus;
-  /** The batch name from Capture, e.g. "Mom's recipe box". */
+  /** The source name from Capture, e.g. "Mom's recipe box". */
   source: string;
   recipe?: Recipe;
   /** Chosen types in order; the first holds the Doc, the rest get shortcuts. */

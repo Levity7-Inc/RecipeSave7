@@ -11,7 +11,6 @@ import { ScanService } from './scan.service';
 export class App {
   protected readonly scans = inject(ScanService);
   protected readonly tabs = [
-    { path: '/batches', label: 'Batches' },
     { path: '/capture', label: 'Capture' },
     { path: '/review', label: 'Review' },
     { path: '/library', label: 'Library' },

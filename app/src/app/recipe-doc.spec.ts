@@ -7,7 +7,7 @@ describe('recipe-doc', () => {
     expect(infoLine(['Cakes', 'Pastry'], [], '')).toBe('Type: Cakes, Pastry');
   });
 
-  it('merges labels with the batch name without duplicates', () => {
+  it('merges labels with the source name without duplicates', () => {
     expect(allLabels(['Christmas', ' grandma ', ''], 'Grandma')).toEqual(['Christmas', 'grandma']);
   });
 

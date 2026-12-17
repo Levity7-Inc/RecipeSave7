@@ -23,7 +23,7 @@ export interface RecipeToSave {
   /** First type holds the Doc; each extra type gets a Drive shortcut to it. */
   types: string[];
   labels: string[];
-  /** The batch name, e.g. "Mom's recipe box". Also added as a label. */
+  /** The source name, e.g. "Mom's recipe box". Also added as a label. */
   source: string;
   /** Card front and back, or book pages, in reading order. */
   photos: Blob[];

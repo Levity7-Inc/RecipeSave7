@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth.service';
 import { SortOrder, countBy, filterEntries } from '../library-index';
 import { LibraryService } from '../library.service';
+import { buildSources } from '../source-index';
 import { SettingsService } from '../settings.service';
 
 /** Library: browse and search the recipes saved in the Drive library folder. */
@@ -40,6 +41,14 @@ import { SettingsService } from '../settings.service';
       @if (library.entries().length) {
         <div class="filters">
           <input type="search" placeholder="Search titles, ingredients, labels…" aria-label="Search recipes" [value]="search()" (input)="search.set($any($event.target).value)" />
+          @if (sources().length) {
+            <select aria-label="Source" [value]="source()" (change)="source.set($any($event.target).value)">
+              <option value="">Any source</option>
+              @for (s of sources(); track s.name) {
+                <option [value]="s.name">{{ s.name }} ({{ s.saved }})</option>
+              }
+            </select>
+          }
           <select aria-label="Label" [value]="label()" (change)="label.set($any($event.target).value)">
             <option value="">Any label</option>
             @for (l of labels(); track l.name) {
@@ -51,13 +60,6 @@ import { SettingsService } from '../settings.service';
             <option value="title">A to Z</option>
           </select>
         </div>
-
-        @if (batch()) {
-          <p class="batch">
-            From <b>{{ batch() }}</b>
-            <button type="button" class="link" (click)="batch.set('')">Show all batches</button>
-          </p>
-        }
 
         <div class="chips" role="group" aria-label="Recipe type">
           <button type="button" class="chip" [class.on]="!type()" [attr.aria-pressed]="!type()" (click)="type.set('')">
@@ -115,10 +117,11 @@ import { SettingsService } from '../settings.service';
     button { font: inherit; padding: 0.4rem 0.8rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--bg); color: var(--fg); cursor: pointer; }
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     button.link { border: 0; padding: 0 0.25rem; background: none; color: var(--accent); text-decoration: underline; }
-    .filters { display: grid; grid-template-columns: 1fr auto auto; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .filters input { flex: 1 1 14rem; }
+    .filters select { flex: 0 1 auto; max-width: 14rem; }
     .filters input, .filters select { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--bg); color: var(--fg); min-width: 0; }
-    @media (max-width: 30rem) { .filters { grid-template-columns: 1fr 1fr; } .filters input { grid-column: 1 / -1; } }
-    .batch { margin: 0 0 0.6rem; }
+    @media (max-width: 30rem) { .filters select { flex: 1 1 40%; max-width: none; } }
     .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .chip { border-radius: 999px; padding: 0.25rem 0.7rem; font-size: 0.9rem; }
     .chip.on { background: var(--brand); border-color: var(--brand); color: var(--bg); }
@@ -145,21 +148,27 @@ export class LibraryPage {
   protected readonly type = signal('');
   protected readonly label = signal('');
   protected readonly sort = signal<SortOrder>('newest');
-  /** The batch (Source) to show, from Batches' "See recipes". */
-  protected readonly batch = signal('');
+  /** The source (recipe box, cookbook) to show; ?source= in the link sets it. Later: export one source to RecipeSage. */
+  protected readonly source = signal('');
   private readonly query = toSignal(inject(ActivatedRoute).queryParamMap);
 
   protected readonly ready = computed(() => !!this.auth.user() && !!this.settings().libraryFolderId);
   protected readonly folderUrl = computed(() => `https://drive.google.com/drive/folders/${this.settings().libraryFolderId}`);
   protected readonly types = computed(() => countBy(this.library.entries(), (e) => e.types));
   protected readonly labels = computed(() => countBy(this.library.entries(), (e) => e.labels));
-  protected readonly shown = computed(() =>
-    filterEntries(this.library.entries(), this.search(), this.type(), this.label(), this.sort(), this.batch()),
+  /** Named sources, spellings merged, with how many recipes each has. */
+  protected readonly sources = computed(() =>
+    buildSources(this.library.entries(), [])
+      .filter((s) => s.name)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
   );
-  protected readonly filtered = computed(() => !!(this.search() || this.type() || this.label() || this.batch()));
+  protected readonly shown = computed(() =>
+    filterEntries(this.library.entries(), this.search(), this.type(), this.label(), this.sort(), this.source()),
+  );
+  protected readonly filtered = computed(() => !!(this.search() || this.type() || this.label() || this.source()));
 
   constructor() {
-    effect(() => this.batch.set(this.query()?.get('batch') ?? ''));
+    effect(() => this.source.set(this.query()?.get('source') ?? ''));
     // Show the copy kept on this device at once; read Drive too when that needs no sign-in popup.
     effect(async () => {
       if (!this.ready()) return;
@@ -177,6 +186,6 @@ export class LibraryPage {
     this.search.set('');
     this.type.set('');
     this.label.set('');
-    this.batch.set('');
+    this.source.set('');
   }
 }

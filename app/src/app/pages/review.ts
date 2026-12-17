@@ -1,13 +1,13 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { batchKey } from '../batches-index';
 import { AuthService } from '../auth.service';
 import { Crop } from '../crop';
 import { CropEditor } from '../crop-editor';
 import { Recipe } from '../recipe';
 import { ScanItem, ScanService } from '../scan.service';
 import { SettingsService } from '../settings.service';
+import { buildSources, sourceKey } from '../source-index';
 
 type TextField = 'title' | 'yield' | 'prepTime' | 'cookTime' | 'totalTime' | 'ovenTemperature' | 'notes';
 
@@ -24,17 +24,22 @@ type TextField = 'title' | 'yield' | 'prepTime' | 'cookTime' | 'totalTime' | 'ov
       </p>
     }
 
-    @if (batch()) {
-      <p class="batch">
-        Cards from <b>{{ batch() }}</b> ({{ shown().length }})
-        <a class="link" routerLink="/review">Show all cards</a>
-      </p>
+    @if (mixed() || source()) {
+      <label class="source">
+        Cards from
+        <select [value]="source()" (change)="source.set($any($event.target).value); selectedId.set(null); cropping.set(null)">
+          <option value="">All sources ({{ scans.items().length }})</option>
+          @for (s of sources(); track s.name) {
+            <option [value]="s.name">{{ s.name }} ({{ s.total }})</option>
+          }
+        </select>
+      </label>
     }
 
     @if (!shown().length) {
       <p class="muted">
         @if (scans.loaded()) {
-          Nothing to review{{ batch() ? ' in this batch' : '' }}. <a routerLink="/capture">Capture some cards.</a>
+          Nothing to review{{ source() ? ' from ' + source() : '' }}. <a routerLink="/capture">Capture some cards.</a>
         } @else {
           Loading…
         }
@@ -152,7 +157,7 @@ type TextField = 'title' | 'yield' | 'prepTime' | 'cookTime' | 'totalTime' | 'ov
                 Labels <span class="hint">one per line</span>
                 <textarea rows="2" [value]="item.labels.join('\\n')" (input)="labels(item, $event)"></textarea>
               </label>
-              <label>From <input type="text" [value]="item.source" (input)="source(item, $event)" /></label>
+              <label>From <input type="text" [value]="item.source" (input)="setItemSource(item, $event)" /></label>
             </fieldset>
 
             @if (!locked) {
@@ -174,8 +179,8 @@ type TextField = 'title' | 'yield' | 'prepTime' | 'cookTime' | 'totalTime' | 'ov
     }
   `,
   styles: `
-    .batch { margin: 0 0 0.5rem; }
-    .batch .link { margin-left: 0.5rem; }
+    .source { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; }
+    .source select { font: inherit; padding: 0.4rem 0.5rem; max-width: 100%; }
     .queue { list-style: none; padding: 0; display: flex; gap: 0.5rem; overflow-x: auto; }
     .queue button { display: grid; gap: 0.2rem; width: 7.5rem; padding: 0.3rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
     .queue button.selected { border-color: var(--accent); outline: 1px solid var(--accent); }
@@ -227,13 +232,18 @@ export class ReviewPage {
     saved: 'Saved',
   };
 
-  /** The batch to show, from Batches' "Review"; empty shows every card. */
+  /** The source (recipe box, cookbook) to show; empty shows every card. ?source= in the link sets it. */
   private readonly query = toSignal(inject(ActivatedRoute).queryParamMap);
-  protected readonly batch = computed(() => this.query()?.get('batch') ?? '');
+  protected readonly source = signal('');
+  /** The sources of the cards on this device, with how many cards each has. */
+  private readonly allSources = computed(() => buildSources([], this.scans.items()));
+  protected readonly sources = computed(() => this.allSources().filter((s) => s.name));
+  /** Cards from more than one source (or some with none), so the source picker is worth showing. */
+  protected readonly mixed = computed(() => this.allSources().length > 1);
   protected readonly shown = computed(() => {
-    const key = batchKey(this.batch());
+    const key = sourceKey(this.source());
     const items = this.scans.items();
-    return key ? items.filter((i) => batchKey(i.source) === key) : items;
+    return key ? items.filter((i) => sourceKey(i.source) === key) : items;
   });
 
   protected readonly selected = computed(() => {
@@ -249,6 +259,7 @@ export class ReviewPage {
   });
 
   constructor() {
+    effect(() => this.source.set(this.query()?.get('source') ?? ''));
     // Keep the selection on a real card when cards are removed.
     effect(() => {
       const id = this.selectedId();
@@ -269,7 +280,7 @@ export class ReviewPage {
     this.scans.patch(item.id, { labels: (event.target as HTMLTextAreaElement).value.split('\n') });
   }
 
-  protected source(item: ScanItem, event: Event): void {
+  protected setItemSource(item: ScanItem, event: Event): void {
     this.scans.patch(item.id, { source: (event.target as HTMLInputElement).value });
   }
 

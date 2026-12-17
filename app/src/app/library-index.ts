@@ -1,4 +1,5 @@
 import type { RecipeDataFile } from './drive.service';
+import { sourceKey } from './source-index';
 
 /** One recipe as the Library page shows it. */
 export interface LibraryEntry {
@@ -113,16 +114,16 @@ export function filterEntries(
   type: string,
   label: string,
   sort: SortOrder,
-  /** A batch name (the recipe's Source), matched ignoring case; empty for any. */
+  /** A source name (e.g. "Mom's recipe box"), matched ignoring case and spacing; empty for any. */
   source = '',
 ): LibraryEntry[] {
-  const batch = source.trim().toLowerCase();
+  const key = sourceKey(source);
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const out = entries.filter(
     (e) =>
       (!type || e.types.includes(type)) &&
       (!label || e.labels.includes(label)) &&
-      (!batch || e.source.trim().toLowerCase() === batch) &&
+      (!key || sourceKey(e.source) === key) &&
       words.every((w) => e.haystack.includes(w)),
   );
   return out.sort((a, b) =>

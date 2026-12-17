@@ -10,12 +10,11 @@ describe('App', () => {
     }).compileComponents();
   });
 
-  it('shows the five main tabs', async () => {
+  it('shows the four main tabs', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const links = (fixture.nativeElement as HTMLElement).querySelectorAll('nav a');
     expect(Array.from(links).map((a) => a.textContent?.trim())).toEqual([
-      'Batches',
       'Capture',
       'Review',
       'Library',
